@@ -1,0 +1,166 @@
+{% extends "base.html" %}
+{% block title %}Payments{% endblock %}
+{% block header_title %}Payment Tracking &amp; Counter Hisab{% endblock %}
+{% block header_sub %}Track Cash &amp; Counter UPI collections, pending dues, and instant renewal updates{% endblock %}
+
+{% block content %}
+<section class="kpi-grid">
+  <a href="{{ url_for('payments.index', status='Collected') }}" class="kpi-card clickable" style="{% if status_filter == 'Collected' %}border-color: var(--accent-red);{% endif %}">
+    <div class="kpi-card-top">
+      <span class="kpi-label">Total Collected</span>
+      <span class="kpi-hint">Filter &rarr;</span>
+    </div>
+    <span class="kpi-value mono">&#8377;{{ "{:,.0f}".format(total_collected) }}</span>
+    <span class="kpi-meta">Paid + Partial collections</span>
+  </a>
+  <a href="{{ url_for('payments.index', mode='Counter UPI') }}" class="kpi-card clickable" style="{% if mode_filter == 'Counter UPI' %}border-color: var(--accent-red);{% endif %}">
+    <div class="kpi-card-top">
+      <span class="kpi-label">Counter UPI</span>
+      <span class="kpi-hint">Filter &rarr;</span>
+    </div>
+    <span class="kpi-value mono">&#8377;{{ "{:,.0f}".format(upi_total) }}</span>
+    <span class="kpi-meta">Digital counter payments</span>
+  </a>
+  <a href="{{ url_for('payments.index', mode='Cash') }}" class="kpi-card clickable" style="{% if mode_filter == 'Cash' %}border-color: var(--accent-red);{% endif %}">
+    <div class="kpi-card-top">
+      <span class="kpi-label">Cash Collected</span>
+      <span class="kpi-hint">Filter &rarr;</span>
+    </div>
+    <span class="kpi-value mono">&#8377;{{ "{:,.0f}".format(cash_total) }}</span>
+    <span class="kpi-meta">Direct cash at desk</span>
+  </a>
+  <a href="{{ url_for('payments.index', status='Due') }}" class="kpi-card alert-accent clickable" style="{% if status_filter == 'Due' %}border-color: var(--accent-red);{% endif %}">
+    <div class="kpi-card-top">
+      <span class="kpi-label">Pending Dues</span>
+      <span class="kpi-hint">Filter Dues &rarr;</span>
+    </div>
+    <span class="kpi-value mono" style="color: var(--accent-red);">&#8377;{{ "{:,.0f}".format(pending_total) }}</span>
+    <span class="kpi-meta">Pending + Partial rest due</span>
+  </a>
+</section>
+
+<div class="card">
+  <div class="card-header" style="flex-wrap: wrap;">
+    <div style="display: flex; align-items: center; gap: 0.75rem;">
+      <h2 class="card-title">Transaction Ledger</h2>
+      {% if status_filter != 'All' or mode_filter != 'All' %}
+        <a href="{{ url_for('payments.index') }}" class="btn btn-outline btn-sm">Clear Filter</a>
+      {% endif %}
+    </div>
+    <form method="GET" action="{{ url_for('payments.index') }}" style="display: flex; gap: 0.6rem; flex-wrap: wrap;">
+      <select name="status" class="form-control" style="width: 170px;" onchange="this.form.submit()">
+        <option value="All" {% if status_filter == 'All' %}selected{% endif %}>All Status</option>
+        <option value="Due" {% if status_filter == 'Due' %}selected{% endif %}>All Dues (Pending + Partial)</option>
+        <option value="Collected" {% if status_filter == 'Collected' %}selected{% endif %}>Collected (Paid + Partial)</option>
+        <option value="Paid" {% if status_filter == 'Paid' %}selected{% endif %}>Paid Only</option>
+        <option value="Partial" {% if status_filter == 'Partial' %}selected{% endif %}>Partial (Rest Due)</option>
+        <option value="Pending" {% if status_filter == 'Pending' %}selected{% endif %}>Pending Only</option>
+      </select>
+      <select name="mode" class="form-control" style="width: 155px;" onchange="this.form.submit()">
+        <option value="All" {% if mode_filter == 'All' %}selected{% endif %}>All Modes</option>
+        <option value="Counter UPI" {% if mode_filter == 'Counter UPI' %}selected{% endif %}>Counter UPI</option>
+        <option value="Cash" {% if mode_filter == 'Cash' %}selected{% endif %}>Cash</option>
+        <option value="Cash + UPI" {% if mode_filter == 'Cash + UPI' %}selected{% endif %}>Cash + UPI</option>
+      </select>
+    </form>
+  </div>
+
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Member</th>
+          <th>Paid / Total</th>
+          <th>Mode</th>
+          <th>Payment Date</th>
+          <th>Next Due Date</th>
+          <th>Status &amp; Rest Due</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for p in payments %}
+        {% set total_val = (p.total_fee|float) if (p.total_fee and p.total_fee|float > 0) else (p.amount|float) %}
+        {% set due_val = (p.balance_due|float) if p.balance_due is not none else 0 %}
+        <tr>
+          <td>
+            <div style="font-weight: 600;">{{ p.member.name }}</div>
+            <div class="mono" style="font-size: 0.75rem; color: var(--text-secondary);">{{ p.member.phone }}</div>
+          </td>
+          <td class="mono" style="font-weight: 700;">
+            &#8377;{{ "{:,.0f}".format(p.amount) }}
+            <span style="font-size: 0.75rem; color: var(--text-secondary); font-weight: 500;">/ &#8377;{{ "{:,.0f}".format(total_val) }}</span>
+          </td>
+          <td>
+            {% set c_val = (p.cash_paid|float) if p.cash_paid else 0 %}
+            {% set u_val = (p.upi_paid|float) if p.upi_paid else 0 %}
+            {% if c_val > 0 and u_val > 0 %}
+              <div style="display: flex; gap: 0.3rem; flex-wrap: wrap;">
+                <span class="badge badge-gray">Cash &#8377;{{ "{:,.0f}".format(c_val) }}</span>
+                <span class="badge badge-green">UPI &#8377;{{ "{:,.0f}".format(u_val) }}</span>
+              </div>
+            {% elif p.payment_mode == 'Counter UPI' %}
+              <span class="badge badge-green">Counter UPI</span>
+            {% elif p.payment_mode == 'Cash' %}
+              <span class="badge badge-gray">Cash</span>
+            {% else %}
+              <span class="badge badge-amber">Pending</span>
+            {% endif %}
+          </td>
+          <td class="mono" style="font-size: 0.82rem;">{{ p.payment_date.strftime('%d %b %Y') if p.payment_date else '—' }}</td>
+          <td class="mono" style="font-size: 0.82rem;">{{ p.next_due_date.strftime('%d %b %Y') }}</td>
+          <td>
+            {% if p.status == 'Paid' %}
+              <span class="badge badge-green">Paid</span>
+            {% elif p.status == 'Partial' %}
+              <div style="display: flex; flex-direction: column; align-items: flex-start; gap: 0.4rem;">
+                <div style="display: flex; gap: 0.4rem; flex-wrap: wrap; align-items: center;">
+                  <span class="badge badge-amber">Partial</span>
+                  <span class="badge badge-red">Rest Due: &#8377;{{ "{:,.0f}".format(due_val) }}</span>
+                </div>
+                {% if p.promise_date %}
+                  <div class="mono" style="font-size: 0.72rem; color: var(--text-secondary);">Promised: {{ p.promise_date.strftime('%d %b') }}</div>
+                {% endif %}
+              </div>
+            {% else %}
+              <span class="badge badge-red">Pending</span>
+            {% endif %}
+          </td>
+          <td>
+            <div style="display: flex; gap: 0.4rem; flex-wrap: wrap;">
+              {% if p.status == 'Partial' %}
+                <button
+                  type="button"
+                  class="btn btn-primary btn-sm"
+                  onclick="openMarkPaidModal({{ p.member.id }}, '{{ p.member.name|e }}', {{ p.member.plan_duration }}, {{ total_val }}, { totalFee: {{ total_val }}, paidNow: {{ due_val }}, paymentId: {{ p.id }}, addToExisting: true })"
+                >Collect Rest (&#8377;{{ "{:,.0f}".format(due_val) }})</button>
+              {% elif p.status == 'Paid' %}
+                <button
+                  type="button"
+                  class="btn btn-outline btn-sm"
+                  onclick="openMarkPaidModal({{ p.member.id }}, '{{ p.member.name|e }}', {{ p.member.plan_duration }}, {{ plan_prices.get(p.member.plan_duration, 1500) }})"
+                >Renew (+{{ p.member.plan_duration }}M)</button>
+              {% else %}
+                <button
+                  type="button"
+                  class="btn btn-primary btn-sm"
+                  onclick="openMarkPaidModal({{ p.member.id }}, '{{ p.member.name|e }}', {{ p.member.plan_duration }}, {{ plan_prices.get(p.member.plan_duration, 1500) }}, { paymentId: {{ p.id }} })"
+                >Mark as Paid</button>
+              {% endif %}
+
+              {% if p.status in ['Paid', 'Partial'] %}
+                <form method="POST" action="{{ url_for('payments.revert_payment', payment_id=p.id) }}" onsubmit="return confirm('Revert this payment back to Pending?');">
+                  <button type="submit" class="btn btn-outline btn-sm" title="Undo mistaken Paid click">Undo / Revert</button>
+                </form>
+              {% endif %}
+            </div>
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="7" style="text-align: center; color: var(--text-secondary);">No payment records match the filter.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

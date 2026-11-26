@@ -1,0 +1,98 @@
+{% extends "base.html" %}
+{% block title %}Members & Plans{% endblock %}
+{% block header_title %}Members &amp; Plan Management{% endblock %}
+{% block header_sub %}Track 1, 3, 6 &amp; 12 Month plans, auto-calculated expiry dates, and QR passes{% endblock %}
+
+{% block content %}
+<div class="card">
+  <div class="card-header" style="flex-wrap: wrap;">
+    <form method="GET" action="{{ url_for('members.list_members') }}" style="display: flex; gap: 0.6rem; flex-wrap: wrap; align-items: center;">
+      <input type="text" name="q" value="{{ query }}" class="form-control" style="width: 240px;" placeholder="Search name or phone..." />
+      <select name="status" class="form-control" style="width: 150px;" onchange="this.form.submit()">
+        <option value="All" {% if status_filter == 'All' %}selected{% endif %}>All Statuses</option>
+        <option value="Active" {% if status_filter == 'Active' %}selected{% endif %}>Active</option>
+        <option value="Expired" {% if status_filter == 'Expired' %}selected{% endif %}>Expired</option>
+        <option value="Inactive" {% if status_filter == 'Inactive' %}selected{% endif %}>Inactive</option>
+      </select>
+      <button type="submit" class="btn btn-outline btn-sm">Filter</button>
+    </form>
+    <button type="button" class="btn btn-primary btn-sm" onclick="openModal('addMemberModal')">+ Add Member</button>
+  </div>
+
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Member</th>
+          <th>Plan</th>
+          <th>Joining Date</th>
+          <th>Expiry Date</th>
+          <th>Fee / Due</th>
+          <th>Status</th>
+          <th>QR Pass</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for m in members %}
+        <tr>
+          <td>
+            <div style="font-weight: 600;">{{ m.name }}</div>
+            <div class="mono" style="font-size: 0.76rem; color: var(--text-secondary);">{{ m.phone }}</div>
+          </td>
+          <td><span class="badge badge-gray">{{ m.plan_duration }} Month{{ 's' if m.plan_duration > 1 else '' }}</span></td>
+          <td class="mono" style="font-size: 0.82rem;">{{ m.joining_date.strftime('%d %b %Y') }}</td>
+          <td class="mono" style="font-size: 0.82rem;">{{ m.expiry_date.strftime('%d %b %Y') }}</td>
+          <td>
+            {% set lp = m.latest_payment %}
+            {% if lp and lp.status == 'Partial' %}
+              <span class="badge badge-red">Rest Due: &#8377;{{ "{:,.0f}".format(lp.balance_due) }}</span>
+            {% elif lp and lp.status == 'Pending' %}
+              <span class="badge badge-red-soft">Pending: &#8377;{{ "{:,.0f}".format(lp.balance_due or lp.total_fee or lp.amount) }}</span>
+            {% else %}
+              <span class="badge badge-green">Paid</span>
+            {% endif %}
+          </td>
+          <td>
+            {% if m.status == 'Active' %}
+              <span class="badge badge-green">Active</span>
+            {% elif m.status == 'Expired' %}
+              <span class="badge badge-red">Expired</span>
+            {% else %}
+              <span class="badge badge-gray">Inactive</span>
+            {% endif %}
+            {% if m.is_absent_alert %}
+              <span class="badge badge-red-soft">{{ m.days_absent }}d Absent</span>
+            {% endif %}
+          </td>
+          <td>
+            <button
+              type="button"
+              class="btn btn-outline btn-sm mono"
+              onclick="openQrPassModal('{{ m.name|e }}', '{{ m.qr_token }}', '{{ m.expiry_date.strftime('%d %b %Y') }}')"
+            >QR Pass</button>
+          </td>
+          <td>
+            <div style="display: flex; gap: 0.4rem; flex-wrap: wrap;">
+              <button
+                type="button"
+                class="btn btn-primary btn-sm"
+                onclick="openMarkPaidModal({{ m.id }}, '{{ m.name|e }}', {{ m.plan_duration }}, {{ plan_prices.get(m.plan_duration, 1500) }})"
+              >Renew / Paid</button>
+              <form method="POST" action="{{ url_for('members.update_status', member_id=m.id) }}">
+                <input type="hidden" name="status" value="{{ 'Inactive' if m.status == 'Active' else 'Active' }}" />
+                <button type="submit" class="btn btn-outline btn-sm">
+                  {{ 'Set Inactive' if m.status == 'Active' else 'Activate' }}
+                </button>
+              </form>
+            </div>
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="7" style="text-align: center; color: var(--text-secondary);">No members found.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

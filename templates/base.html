@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{% block title %}Dashboard{% endblock %} | {{ gym_name }}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=15" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+</head>
+<body>
+  <div class="app-shell">
+    <div id="mobileNavBackdrop" class="mobile-nav-backdrop" onclick="closeMobileNav()"></div>
+    <aside id="appSidebar" class="sidebar">
+      <div class="brand">
+        <div class="brand-mark">IF</div>
+        <div style="flex: 1;">
+          <div class="brand-title">{{ gym_name }}</div>
+          <div class="brand-sub">Owner Control Center</div>
+        </div>
+        <button type="button" class="mobile-nav-close" onclick="closeMobileNav()" aria-label="Close menu">&times;</button>
+      </div>
+
+      <nav class="nav-list">
+        <a href="{{ url_for('dashboard.index') }}" class="nav-link {% if request.blueprint == 'dashboard' %}active{% endif %}">
+          <span>&#9635;</span> Morning Dashboard
+        </a>
+        <a href="{{ url_for('members.list_members') }}" class="nav-link {% if request.blueprint == 'members' %}active{% endif %}">
+          <span>&#9787;</span> Members &amp; Plans
+        </a>
+        <a href="{{ url_for('attendance.index') }}" class="nav-link {% if request.blueprint == 'attendance' %}active{% endif %}">
+          <span>&#10003;</span> Attendance &amp; QR
+        </a>
+        <a href="{{ url_for('payments.index') }}" class="nav-link {% if request.blueprint == 'payments' %}active{% endif %}">
+          <span>&#8377;</span> Payments
+        </a>
+        <a href="{{ url_for('whatsapp.index') }}" class="nav-link {% if request.blueprint == 'whatsapp' %}active{% endif %}">
+          <span>&#9993;</span> WhatsApp Auto
+        </a>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div style="font-size: 0.74rem; color: var(--text-muted); padding: 0 0.4rem;">
+          Gateway: <strong style="color: var(--text-primary); text-transform: uppercase;">{{ wa_provider }}</strong>
+        </div>
+        <a href="{{ url_for('auth.update_account') }}" class="btn btn-outline btn-sm {% if request.endpoint == 'auth.update_account' %}active{% endif %}" style="width: 100%;">Account Settings</a>
+        <a href="{{ url_for('auth.logout') }}" class="btn btn-outline btn-sm" style="width: 100%;">Sign Out</a>
+      </div>
+    </aside>
+
+    <div class="main-area">
+      <header class="topbar">
+        <div style="display: flex; align-items: center; gap: 0.75rem; min-width: 0;">
+          <button type="button" class="mobile-menu-btn" onclick="toggleMobileNav()" aria-label="Open menu">&#9776;</button>
+          <div class="topbar-title">
+            <h1>{% block header_title %}Morning Update{% endblock %}</h1>
+            <p>{% block header_sub %}Real-time gym operations &amp; automated renewals{% endblock %}</p>
+          </div>
+        </div>
+        <div class="topbar-actions">
+          {% block header_extra %}{% endblock %}
+          <a href="{{ url_for('attendance.index') }}" class="btn btn-outline btn-sm">QR Check-In</a>
+          <button type="button" class="btn btn-primary btn-sm" onclick="openModal('addMemberModal')">+ Add Member</button>
+        </div>
+      </header>
+
+      <main class="page-content">
+        {% with messages = get_flashed_messages(with_categories=true) %}
+          {% if messages %}
+            <div class="flash-stack">
+              {% for category, message in messages %}
+                <div class="flash-msg {{ category }}">{{ message }}</div>
+              {% endfor %}
+            </div>
+          {% endif %}
+        {% endwith %}
+
+        {% block content %}{% endblock %}
+      </main>
+    </div>
+  </div>
+
+  <!-- Add Member Modal -->
+  <div id="addMemberModal" class="modal-backdrop">
+    <div class="modal-box">
+      <div class="modal-header">
+        <h3 style="font-size: 1rem; font-weight: 700;">Enroll New Member</h3>
+        <button class="modal-close" onclick="closeModal('addMemberModal')">&times;</button>
+      </div>
+      <form class="modal-body" method="POST" action="{{ url_for('members.add_member') }}">
+        <div class="form-group">
+          <label class="form-label">Full Name</label>
+          <input type="text" name="name" class="form-control" placeholder="e.g. Rahul Sharma" required />
+        </div>
+        <div class="form-group">
+          <label class="form-label">WhatsApp Phone Number</label>
+          <input type="text" name="phone" class="form-control" placeholder="10-digit mobile e.g. 9876543210" required />
+        </div>
+        <div class="grid-2" style="gap: 0.75rem;">
+          <div class="form-group">
+            <label class="form-label">Plan Duration</label>
+            <select name="plan_duration" class="form-control" onchange="updatePlanPrice(this, 'addMemberAmount', 'addMemberTotalFee')">
+              <option value="1">1 Month</option>
+              <option value="3">3 Months</option>
+              <option value="6">6 Months</option>
+              <option value="12">12 Months</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Joining Date</label>
+            <input type="date" name="joining_date" class="form-control" value="{{ today_iso }}" required />
+          </div>
+        </div>
+        <div class="grid-2" style="gap: 0.75rem;">
+          <div class="form-group">
+            <label class="form-label">Payment Status</label>
+            <select id="addMemberPayStatus" name="payment_status" class="form-control" onchange="updateAddMemberBalancePreview()">
+              <option value="Paid">Paid / Partial</option>
+              <option value="Pending">Pending (Unpaid)</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Payment Mode</label>
+            <select name="payment_mode" class="form-control">
+              <option value="Counter UPI">Counter UPI</option>
+              <option value="Cash">Cash</option>
+            </select>
+          </div>
+        </div>
+        <div class="grid-2" style="gap: 0.75rem;">
+          <div class="form-group">
+            <label class="form-label">Plan Total Fee (&#8377;)</label>
+            <input type="number" step="0.01" id="addMemberTotalFee" name="total_fee" class="form-control" value="1500" oninput="updateAddMemberBalancePreview()" required />
+          </div>
+          <div class="form-group">
+            <label class="form-label">Paid Now (&#8377;)</label>
+            <input type="number" step="0.01" id="addMemberAmount" name="amount" class="form-control" value="1500" oninput="updateAddMemberBalancePreview()" required />
+          </div>
+        </div>
+        <div id="addMemberBalancePreview" style="font-size: 0.82rem; color: var(--text-secondary); margin-bottom: 0.85rem;">
+          Status: <strong style="color:#4ade80;">Paid in Full</strong>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Rest Due Promise Date (if Partial)</label>
+          <input type="date" name="promise_date" class="form-control" />
+        </div>
+        <button type="submit" class="btn btn-primary" style="width: 100%; margin-top: 0.35rem;">Save Member &amp; Generate QR Pass</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Mark as Paid Modal -->
+  <div id="markPaidModal" class="modal-backdrop">
+    <div class="modal-box">
+      <div class="modal-header">
+        <h3 style="font-size: 1rem; font-weight: 700;">Mark Payment Received</h3>
+        <button class="modal-close" onclick="closeModal('markPaidModal')">&times;</button>
+      </div>
+      <form id="markPaidForm" class="modal-body" method="POST">
+        <input type="hidden" id="markPaidPaymentId" name="payment_id" value="" />
+        <input type="hidden" id="markPaidAddExisting" name="add_to_existing" value="0" />
+        <p style="font-size: 0.85rem; color: var(--text-secondary); margin-bottom: 1rem;">
+          Recording payment for <strong id="markPaidMemberName" style="color: #fff;"></strong>. Supports full &amp; partial (rest due) payments.
+        </p>
+        <div class="grid-2" style="gap: 0.75rem;">
+          <div class="form-group">
+            <label class="form-label">Payment Mode</label>
+            <select name="payment_mode" class="form-control" required>
+              <option value="Counter UPI">Counter UPI</option>
+              <option value="Cash">Cash</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Plan Duration</label>
+            <select id="markPaidPlan" name="plan_duration" class="form-control" onchange="updatePlanPrice(this, 'markPaidAmount', 'markPaidTotalFee')">
+              <option value="1">1 Month</option>
+              <option value="3">3 Months</option>
+              <option value="6">6 Months</option>
+              <option value="12">12 Months</option>
+            </select>
+          </div>
+        </div>
+        <div class="grid-2" style="gap: 0.75rem;">
+          <div class="form-group">
+            <label class="form-label">Total Plan Fee (&#8377;)</label>
+            <input type="number" step="0.01" id="markPaidTotalFee" name="total_fee" class="form-control" oninput="updateBalancePreview()" required />
+          </div>
+          <div class="form-group">
+            <label class="form-label">Amount Paid Now (&#8377;)</label>
+            <input type="number" step="0.01" id="markPaidAmount" name="amount" class="form-control" oninput="updateBalancePreview()" required />
+          </div>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Rest Due Promise Date (optional)</label>
+          <input type="date" id="markPaidPromiseDate" name="promise_date" class="form-control" />
+        </div>
+        <div id="markPaidBalancePreview" style="font-size: 0.82rem; color: var(--text-secondary); margin-bottom: 0.9rem;"></div>
+        <button type="submit" class="btn btn-primary" style="width: 100%;">Confirm Payment</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Member QR Pass Modal -->
+  <div id="qrPassModal" class="modal-backdrop">
+    <div class="modal-box" style="max-width: 370px; text-align: center;">
+      <div class="modal-header">
+        <h3 style="font-size: 1rem; font-weight: 700;">Member QR Check-In Pass</h3>
+        <button class="modal-close" onclick="closeModal('qrPassModal')">&times;</button>
+      </div>
+      <div class="modal-body" style="display: flex; flex-direction: column; align-items: center; gap: 0.85rem;">
+        <div id="qrPassName" style="font-size: 1.1rem; font-weight: 700;"></div>
+        <div id="qrCodeCanvas" style="background: #ffffff; padding: 14px; border-radius: 12px; display: inline-block;"></div>
+        <div id="qrPassToken" class="mono" style="font-size: 0.88rem; color: var(--accent-red); font-weight: 700;"></div>
+        <div id="qrPassExpiry" style="font-size: 0.8rem; color: var(--text-secondary);"></div>
+        <button type="button" class="btn btn-primary btn-sm" style="width: 100%;" onclick="downloadQrPass()">Download QR Pass (PNG)</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Mobile Bottom App Bar -->
+  <nav class="mobile-bottom-nav" aria-label="Mobile Navigation">
+    <a href="{{ url_for('dashboard.index') }}" class="mbn-item {% if request.blueprint == 'dashboard' %}active{% endif %}">
+      <span class="mbn-icon">&#9635;</span>
+      <span>Home</span>
+    </a>
+    <a href="{{ url_for('members.list_members') }}" class="mbn-item {% if request.blueprint == 'members' %}active{% endif %}">
+      <span class="mbn-icon">&#9787;</span>
+      <span>Members</span>
+    </a>
+    <a href="{{ url_for('attendance.index') }}" class="mbn-item {% if request.blueprint == 'attendance' %}active{% endif %}">
+      <span class="mbn-icon">&#10003;</span>
+      <span>Attend</span>
+    </a>
+    <a href="{{ url_for('payments.index') }}" class="mbn-item {% if request.blueprint == 'payments' %}active{% endif %}">
+      <span class="mbn-icon">&#8377;</span>
+      <span>Pay</span>
+    </a>
+    <a href="{{ url_for('whatsapp.index') }}" class="mbn-item {% if request.blueprint == 'whatsapp' %}active{% endif %}">
+      <span class="mbn-icon">&#9993;</span>
+      <span>WA</span>
+    </a>
+  </nav>
+
+  <!-- Floating Scroll-to-Top with Progress Ring -->
+  <button id="scrollTopBtn" class="scroll-top-btn" type="button" aria-label="Scroll to top" onclick="scrollToTopSmooth()">
+    <svg class="scroll-top-svg" viewBox="0 0 50 50">
+      <circle class="scroll-top-track" cx="25" cy="25" r="21"></circle>
+      <circle id="scrollTopProgress" class="scroll-top-progress" cx="25" cy="25" r="21"></circle>
+    </svg>
+    <span class="scroll-top-arrow">&#8593;</span>
+  </button>
+
+  <script src="{{ url_for('static', filename='js/app.js') }}?v=11"></script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

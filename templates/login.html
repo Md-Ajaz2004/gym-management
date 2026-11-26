@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Owner Login | {{ gym_name }}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=15" />
+</head>
+<body class="login-page">
+  <div class="login-card">
+    <div style="display: flex; align-items: center; gap: 0.8rem; margin-bottom: 1.5rem;">
+      <div class="brand-mark">IF</div>
+      <div>
+        <div style="font-size: 1.05rem; font-weight: 800; letter-spacing: 0.04em;">{{ gym_name }}</div>
+        <div style="font-size: 0.78rem; color: var(--text-secondary);">Gym Owner Admin Portal</div>
+      </div>
+    </div>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% if messages %}
+        <div class="flash-stack" style="margin-bottom: 1rem;">
+          {% for category, message in messages %}
+            <div class="flash-msg {{ category }}">{{ message }}</div>
+          {% endfor %}
+        </div>
+      {% endif %}
+    {% endwith %}
+
+    <form method="POST" action="{{ url_for('auth.login') }}" autocomplete="off">
+      <div class="form-group">
+        <label class="form-label">Owner Email</label>
+        <input type="text" name="username" class="form-control" placeholder="name@example.com" autocomplete="off" readonly onfocus="this.removeAttribute('readonly');" required autofocus />
+      </div>
+      <div class="form-group">
+        <label class="form-label">Password</label>
+        <div class="pwd-wrap">
+          <input type="password" id="loginPassword" name="password" class="form-control" placeholder="Enter your password" autocomplete="new-password" readonly onfocus="this.removeAttribute('readonly');" required />
+          <button type="button" class="pwd-toggle" onclick="togglePwd('loginPassword', this)">Show</button>
+        </div>
+        <div style="text-align: right; margin-top: 0.35rem;">
+          <a href="{{ url_for('auth.forgot_password') }}" style="font-size: 0.76rem; color: var(--accent-red); font-weight: 600;">Forgot your password?</a>
+        </div>
+      </div>
+      <button type="submit" class="btn btn-primary" style="width: 100%; padding: 0.76rem; margin-top: 0.5rem; font-size: 0.9rem;">
+        Sign In to Dashboard
+      </button>
+    </form>
+
+    <div style="margin-top: 1.25rem; padding-top: 1rem; border-top: 1px solid var(--border-subtle); font-size: 0.74rem; color: var(--text-muted); text-align: center;">
+      Protected by Email OTP &bull; Single-Owner Restricted Access
+    </div>
+  </div>
+
+  <script>
+    function togglePwd(id, btn) {
+      const el = document.getElementById(id);
+      if (!el) return;
+      const isHidden = el.type === "password";
+      el.type = isHidden ? "text" : "password";
+      btn.textContent = isHidden ? "Hide" : "Show";
+    }
+  </script>
+</body>
+</html>

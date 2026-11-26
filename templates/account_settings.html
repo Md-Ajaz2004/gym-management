@@ -1,0 +1,90 @@
+{% extends "base.html" %}
+{% block title %}Account Settings{% endblock %}
+{% block header_title %}Account &amp; Security Settings{% endblock %}
+{% block header_sub %}Manage owner login identity, password security, and active Email OTP recovery{% endblock %}
+
+{% block content %}
+<section class="grid-2" style="align-items: start;">
+  <!-- Left Column: Profile & System Status -->
+  <div style="display: flex; flex-direction: column; gap: 1.25rem;">
+    <div class="card">
+      <div class="card-body" style="display: flex; align-items: center; gap: 1rem;">
+        <div class="brand-mark" style="width: 56px; height: 56px; font-size: 1.35rem; flex-shrink: 0;">
+          {{ (owner.username[:2] if owner.username else 'IF')|upper }}
+        </div>
+        <div style="min-width: 0;">
+          <div style="font-size: 1.1rem; font-weight: 700;">{{ owner.username }}</div>
+          <div class="mono" style="font-size: 0.82rem; color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis;">{{ owner.email }}</div>
+          <div style="margin-top: 0.45rem; display: flex; gap: 0.4rem; flex-wrap: wrap;">
+            <span class="badge badge-red">Single-Owner Admin</span>
+            <span class="badge badge-green">Active Session</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <h2 class="card-title">System &amp; Integration Status</h2>
+      </div>
+      <div class="card-body" style="display: flex; flex-direction: column; gap: 0.85rem; font-size: 0.85rem;">
+        <div style="display: flex; justify-content: space-between; align-items: center; padding-bottom: 0.65rem; border-bottom: 1px solid var(--border-subtle);">
+          <span style="color: var(--text-secondary);">Email OTP Gateway</span>
+          {% if smtp_configured %}
+            <span class="badge badge-green">Gmail SMTP Live</span>
+          {% else %}
+            <span class="badge badge-amber">Simulation Mode</span>
+          {% endif %}
+        </div>
+        <div style="display: flex; justify-content: space-between; align-items: center; padding-bottom: 0.65rem; border-bottom: 1px solid var(--border-subtle);">
+          <span style="color: var(--text-secondary);">WhatsApp Gateway</span>
+          <span class="badge badge-gray" style="text-transform: uppercase;">{{ wa_provider }}</span>
+        </div>
+        <div style="display: flex; justify-content: space-between; align-items: center;">
+          <span style="color: var(--text-secondary);">Database Engine</span>
+          <span class="mono" style="font-weight: 600;">{{ db_engine }}</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Right Column: Edit Credentials & Security Form -->
+  <div class="card">
+    <div class="card-header">
+      <h2 class="card-title">Login Identity &amp; Password</h2>
+      <span class="badge badge-gray">Encrypted</span>
+    </div>
+    <form class="card-body" method="POST" action="{{ url_for('auth.update_account') }}" autocomplete="off">
+      <div class="form-group">
+        <label class="form-label">Owner Active Email</label>
+        <input type="email" name="email" class="form-control" value="{{ owner.email }}" placeholder="owner@gmail.com" required />
+        <span style="font-size: 0.74rem; color: var(--text-muted);">Used for signing in and receiving 6-digit Password Reset OTPs.</span>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label">Owner Username</label>
+        <input type="text" name="username" class="form-control" value="{{ owner.username }}" required />
+      </div>
+
+      <div style="border-top: 1px solid var(--border-subtle); margin: 1.15rem 0; padding-top: 1.15rem;">
+        <div style="font-size: 0.82rem; font-weight: 700; margin-bottom: 0.8rem; color: var(--text-primary);">Change Password (Optional)</div>
+        <div class="grid-2" style="gap: 0.75rem;">
+          <div class="form-group">
+            <label class="form-label">New Password</label>
+            <input type="password" name="new_password" class="form-control" placeholder="Leave blank to keep" autocomplete="new-password" />
+          </div>
+          <div class="form-group">
+            <label class="form-label">Confirm Password</label>
+            <input type="password" name="confirm_password" class="form-control" placeholder="Re-enter new password" autocomplete="new-password" />
+          </div>
+        </div>
+      </div>
+
+      <div style="display: flex; justify-content: flex-end; gap: 0.6rem; margin-top: 0.5rem;">
+        <a href="{{ url_for('dashboard.index') }}" class="btn btn-outline">Cancel</a>
+        <button type="submit" class="btn btn-primary">Save Account Settings</button>
+      </div>
+    </form>
+  </div>
+</section>
+{% endblock %}

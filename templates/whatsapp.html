@@ -1,0 +1,103 @@
+{% extends "base.html" %}
+{% block title %}WhatsApp Automation{% endblock %}
+{% block header_title %}2-Day Prior WhatsApp Automation Engine{% endblock %}
+{% block header_sub %}APScheduler daily 08:00 AM cron &bull; Gateway: {{ provider|upper }}{% endblock %}
+
+{% block content %}
+<section class="grid-2">
+  <div class="card">
+    <div class="card-header">
+      <h2 class="card-title">Expiring in Exactly 2 Days ({{ target_date.strftime('%d %b %Y') }})</h2>
+      <form method="POST" action="{{ url_for('whatsapp.run_now') }}">
+        <button type="submit" class="btn btn-primary btn-sm">Run 2-Day Reminder Job Now</button>
+      </form>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Member</th>
+            <th>Phone</th>
+            <th>Plan</th>
+            <th>Send</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for m in expiring_in_2_days %}
+          <tr>
+            <td style="font-weight: 600;">{{ m.name }}</td>
+            <td class="mono" style="font-size: 0.82rem;">{{ m.phone }}</td>
+            <td><span class="badge badge-amber">{{ m.plan_duration }}M &bull; Due in 2d</span></td>
+            <td>
+              <form method="POST" action="{{ url_for('whatsapp.ping_member', member_id=m.id) }}">
+                <button type="submit" class="btn btn-whatsapp btn-sm">Send API Ping</button>
+              </form>
+            </td>
+          </tr>
+          {% else %}
+          <tr><td colspan="4" style="text-align: center; color: var(--text-secondary);">No active memberships expiring in exactly 2 days.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <h2 class="card-title">Automation Schedule &amp; Gateway</h2>
+      <span class="badge badge-green">APScheduler Active</span>
+    </div>
+    <div class="card-body" style="display: flex; flex-direction: column; gap: 0.8rem; font-size: 0.86rem;">
+      <div>
+        <span style="color: var(--text-secondary);">Daily Cron Time:</span>
+        <strong class="mono" style="margin-left: 0.4rem;">08:00 AM (Local Time)</strong>
+      </div>
+      <div>
+        <span style="color: var(--text-secondary);">Query Condition:</span>
+        <code class="mono" style="color: var(--accent-red); margin-left: 0.4rem;">expiry_date = CURRENT_DATE + 2 DAYS</code>
+      </div>
+      <div>
+        <span style="color: var(--text-secondary);">Configured Provider:</span>
+        <strong class="mono" style="text-transform: uppercase; margin-left: 0.4rem;">{{ provider }}</strong>
+      </div>
+      <p style="color: var(--text-secondary); font-size: 0.8rem; line-height: 1.5; border-top: 1px solid var(--border-subtle); padding-top: 0.8rem;">
+        Set <code class="mono">WHATSAPP_PROVIDER=meta</code> or <code class="mono">twilio</code> with your API credentials in <code class="mono">.env</code> to dispatch live messages automatically every morning.
+      </p>
+    </div>
+  </div>
+</section>
+
+<div class="card">
+  <div class="card-header">
+    <h2 class="card-title">Recent WhatsApp Dispatch Logs</h2>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Sent At</th>
+          <th>Member</th>
+          <th>Phone</th>
+          <th>Provider</th>
+          <th>Status</th>
+          <th>Message Preview</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for log in logs %}
+        <tr>
+          <td class="mono" style="font-size: 0.78rem;">{{ log.sent_at.strftime('%d %b %H:%M') }}</td>
+          <td style="font-weight: 600;">{{ log.member.name }}</td>
+          <td class="mono" style="font-size: 0.8rem;">{{ log.phone }}</td>
+          <td><span class="badge badge-gray">{{ log.provider }}</span></td>
+          <td><span class="badge badge-green">{{ log.delivery_status }}</span></td>
+          <td style="font-size: 0.8rem; color: var(--text-secondary); max-width: 360px;">{{ log.message_body }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="6" style="text-align: center; color: var(--text-secondary);">No automated or manual messages logged yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,272 @@
+{% extends "base.html" %}
+{% block title %}Attendance & QR{% endblock %}
+{% block header_title %}Daily Attendance &amp; Counter QR Scanner{% endblock %}
+{% block header_sub %}{{ today.strftime('%A, %d %B %Y') }} &bull; Hybrid QR Code Check-in + 1-Click Manual Present{% endblock %}
+
+{% block content %}
+<section class="grid-2">
+  <!-- Counter QR Scanner Card -->
+  <div class="card">
+    <div class="card-header" style="flex-wrap: wrap;">
+      <h2 class="card-title">Counter QR Code Scanner</h2>
+      <div style="display: flex; gap: 0.45rem;">
+        <button type="button" id="startCamBtn" class="btn btn-primary btn-sm" onclick="startCameraScanner()">Start Camera</button>
+        <button type="button" id="stopCamBtn" class="btn btn-outline btn-sm" style="display: none;" onclick="stopCameraScanner()">Stop</button>
+        <label class="btn btn-outline btn-sm" style="cursor: pointer; margin: 0;">
+          Scan Image
+          <input type="file" id="qrFileInput" accept="image/*" style="display: none;" onchange="scanQrImageFile(this)" />
+        </label>
+      </div>
+    </div>
+    <div class="card-body" style="display: flex; flex-direction: column; gap: 1rem;">
+      <div id="qr-reader" style="width: 100%; border-radius: 10px; overflow: hidden; background: #111111;"></div>
+
+      <form id="manualQrForm" onsubmit="submitQrToken(event)" style="display: flex; gap: 0.6rem;">
+        <input
+          type="text"
+          id="qrTokenInput"
+          class="form-control mono"
+          placeholder="Scan or enter QR Token (e.g. GYM-XXXX)"
+          required
+        />
+        <button type="submit" class="btn btn-primary">Check In</button>
+      </form>
+
+      <div id="qrScanResult" style="display: none;" class="flash-msg"></div>
+    </div>
+  </div>
+
+  <!-- 5-7+ Days Absentee Alert Card -->
+  <div class="card">
+    <div class="card-header">
+      <h2 class="card-title">5&ndash;7+ Days Absentee Alert</h2>
+      <span class="badge badge-red">{{ absentees|length }} Flagged</span>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Member</th>
+            <th>Last Seen</th>
+            <th>Status</th>
+            <th>Ping</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for m in absentees %}
+          <tr>
+            <td style="font-weight: 600;">{{ m.name }}</td>
+            <td class="mono" style="font-size: 0.8rem;">{{ m.last_attendance_date.strftime('%d %b') if m.last_attendance_date else 'Never' }}</td>
+            <td><span class="badge badge-red">{{ m.days_absent }}d Absent</span></td>
+            <td>
+              {% set abs_msg = 'Hi ' ~ m.name ~ ', we missed you at ' ~ gym_name ~ ' for ' ~ m.days_absent ~ ' days! See you in the gym today.' %}
+              {% set abs_url = 'https://wa.me/' ~ m.wa_phone ~ '?text=' ~ (abs_msg|urlencode) %}
+              {% set wa_days = m.days_since_last_wa %}
+              <a
+                href="{{ abs_url }}"
+                target="_blank"
+                data-wa-id="{{ m.id }}"
+                data-wa-url="{{ abs_url }}"
+                data-wa-msg="{{ abs_msg }}"
+                onclick="return handleWaPingClick(this)"
+                class="btn btn-sm {% if wa_days == 0 %}btn-success{% elif wa_days is not none and wa_days >= 1 %}btn-outline{% else %}btn-whatsapp{% endif %}"
+              >
+                {% if wa_days == 0 %}&#10003; Sent Today{% elif wa_days is not none %}Sent {{ wa_days }}d ago{% else %}WhatsApp{% endif %}
+              </a>
+            </td>
+          </tr>
+          {% else %}
+          <tr><td colspan="4" style="text-align: center; color: var(--text-secondary);">No 5+ day absentees today.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<!-- 1-Click Manual Present Toggle List -->
+<div class="card">
+  <div class="card-header">
+    <h2 class="card-title">Active Members &mdash; Today's Attendance ({{ active_members|length }} Active)</h2>
+    <div style="display: flex; gap: 0.5rem;">
+      <span id="presentCountBadge" class="badge badge-green">{{ today_records|length }} Present</span>
+      <span id="absentCountBadge" class="badge badge-red-soft">{{ active_members|length - today_records|length }} Absent</span>
+    </div>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Member</th>
+          <th>Phone</th>
+          <th>Plan</th>
+          <th>Today's Status</th>
+          <th>QR Token</th>
+          <th>Check-In Action</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for m in active_members %}
+        {% set rec = today_map.get(m.id) %}
+        <tr id="att-row-{{ m.id }}">
+          <td style="font-weight: 600;">{{ m.name }}</td>
+          <td class="mono" style="font-size: 0.8rem; color: var(--text-secondary);">{{ m.phone }}</td>
+          <td><span class="badge badge-gray">{{ m.plan_duration }}M</span></td>
+          <td class="att-status-cell">
+            {% if rec %}
+              <span class="badge badge-green">Present &bull; {{ rec.check_in_time.strftime('%I:%M %p') }} ({{ rec.check_in_method }})</span>
+            {% else %}
+              <span class="badge badge-red-soft">Absent</span>
+            {% endif %}
+          </td>
+          <td class="mono" style="font-size: 0.78rem; color: var(--text-secondary);">{{ m.qr_token }}</td>
+          <td class="att-action-cell">
+            <form method="POST" action="{{ url_for('attendance.toggle_present', member_id=m.id) }}">
+              {% if rec %}
+                <button type="submit" class="btn btn-success btn-sm">&#10003; Present (Click to Undo)</button>
+              {% else %}
+                <button type="submit" class="btn btn-primary btn-sm">Mark Present</button>
+              {% endif %}
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<script>
+  let html5QrScanner = null;
+  let lastScannedToken = "";
+  let lastScanTime = 0;
+
+  function playCheckinBeep(ok) {
+    try {
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.value = ok ? 880 : 320;
+      gain.gain.value = 0.08;
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.14);
+    } catch (e) {}
+  }
+
+  async function processQrToken(token) {
+    const now = Date.now();
+    if (token === lastScannedToken && now - lastScanTime < 3000) return;
+    lastScannedToken = token;
+    lastScanTime = now;
+
+    const resBox = document.getElementById("qrScanResult");
+    try {
+      const resp = await fetch("{{ url_for('attendance.qr_checkin') }}", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ qr_token: token })
+      });
+      const data = await resp.json();
+      resBox.style.display = "block";
+      resBox.className = "flash-msg " + (data.ok ? "success" : "error");
+      resBox.textContent = data.message;
+      playCheckinBeep(data.ok);
+      if (data.ok && !data.already) {
+        const row = document.getElementById("att-row-" + data.member_id);
+        if (row) {
+          const statusCell = row.querySelector(".att-status-cell");
+          if (statusCell) {
+            statusCell.innerHTML = `<span class="badge badge-green">Present &bull; ${data.time} (QR)</span>`;
+          }
+          const btn = row.querySelector(".att-action-cell button");
+          if (btn) {
+            btn.className = "btn btn-success btn-sm";
+            btn.innerHTML = "&#10003; Present (Click to Undo)";
+          }
+        }
+        const pBadge = document.getElementById("presentCountBadge");
+        const aBadge = document.getElementById("absentCountBadge");
+        if (pBadge && data.present_count !== undefined) pBadge.textContent = data.present_count + " Present";
+        if (aBadge && data.absent_count !== undefined) aBadge.textContent = data.absent_count + " Absent";
+      }
+    } catch (err) {
+      resBox.style.display = "block";
+      resBox.className = "flash-msg error";
+      resBox.textContent = "Scanner error: could not reach server.";
+    }
+  }
+
+  function submitQrToken(e) {
+    e.preventDefault();
+    const input = document.getElementById("qrTokenInput");
+    if (input.value.trim()) {
+      lastScanTime = 0;
+      processQrToken(input.value.trim());
+      input.value = "";
+    }
+  }
+
+  async function startCameraScanner() {
+    if (typeof Html5Qrcode === "undefined") return;
+    const resBox = document.getElementById("qrScanResult");
+    if (!html5QrScanner) {
+      html5QrScanner = new Html5Qrcode("qr-reader");
+    }
+    try {
+      const devices = await Html5Qrcode.getCameras();
+      const cameraConfig = devices && devices.length > 0
+        ? (devices.find(d => /back|rear|environment/i.test(d.label))?.id || devices[0].id)
+        : { facingMode: "user" };
+
+      await html5QrScanner.start(
+        cameraConfig,
+        { fps: 10, qrbox: { width: 220, height: 220 } },
+        (decodedText) => processQrToken(decodedText)
+      );
+      document.getElementById("startCamBtn").style.display = "none";
+      document.getElementById("stopCamBtn").style.display = "inline-flex";
+    } catch (err) {
+      resBox.style.display = "block";
+      resBox.className = "flash-msg info";
+      resBox.textContent = "Camera unavailable (" + err + "). Use 'Scan Image' or enter the QR token below.";
+    }
+  }
+
+  async function stopCameraScanner() {
+    if (html5QrScanner && html5QrScanner.isScanning) {
+      await html5QrScanner.stop();
+      document.getElementById("startCamBtn").style.display = "inline-flex";
+      document.getElementById("stopCamBtn").style.display = "none";
+    }
+  }
+
+  async function scanQrImageFile(inputEl) {
+    const file = inputEl.files && inputEl.files[0];
+    if (!file || typeof Html5Qrcode === "undefined") return;
+    const resBox = document.getElementById("qrScanResult");
+    try {
+      if (!html5QrScanner) {
+        html5QrScanner = new Html5Qrcode("qr-reader");
+      }
+      if (html5QrScanner.isScanning) {
+        await stopCameraScanner();
+      }
+      const decodedText = await html5QrScanner.scanFile(file, true);
+      lastScanTime = 0;
+      await processQrToken(decodedText);
+    } catch (err) {
+      resBox.style.display = "block";
+      resBox.className = "flash-msg error";
+      resBox.textContent = "Could not detect a valid QR code in that image.";
+    } finally {
+      inputEl.value = "";
+    }
+  }
+</script>
+{% endblock %}

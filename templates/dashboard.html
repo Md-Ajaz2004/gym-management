@@ -1,0 +1,484 @@
+{% extends "base.html" %}
+{% block title %}Morning Dashboard{% endblock %}
+{% block header_title %}Daily Morning Update{% endblock %}
+{% block header_sub %}{{ today.strftime('%A, %d %B %Y') }}{% endblock %}
+{% block header_extra %}
+  <a href="{{ url_for('payments.index') }}" class="rev-pill" title="View Payment Breakdown">
+    <span class="rev-pill-dot"></span>
+    <span class="mono" style="font-weight: 700; color: #fff;">&#8377;{{ "{:,.0f}".format(total_revenue) }}</span>
+    <span class="rev-pill-split mono">Cash &#8377;{{ "{:,.0f}".format(cash_revenue) }} &bull; UPI &#8377;{{ "{:,.0f}".format(upi_revenue) }}</span>
+  </a>
+{% endblock %}
+
+{% block content %}
+<!-- KPI Cards (Clickable) -->
+<section class="kpi-grid">
+  <div class="kpi-card clickable" onclick="openModal('kpiAttendanceModal')">
+    <div class="kpi-card-top">
+      <span class="kpi-label">Today's Attendance</span>
+      <span class="kpi-hint">View List &rarr;</span>
+    </div>
+    <span class="kpi-value mono">{{ today_attendance_count }} <span style="font-size: 1rem; color: var(--text-secondary);">/ {{ total_active }} Active</span></span>
+    <span class="kpi-meta">{{ total_members }} total registered members</span>
+  </div>
+  <div class="kpi-card alert-accent clickable" onclick="openModal('kpiDefaultersModal')">
+    <div class="kpi-card-top">
+      <span class="kpi-label">Defaulters / Due Soon</span>
+      <span class="kpi-hint">View List &rarr;</span>
+    </div>
+    <span class="kpi-value mono" style="color: var(--accent-red);">{{ defaulters|length }}</span>
+    <span class="kpi-meta">{{ expiring_2_days|length }} expiring in exactly 2 days</span>
+  </div>
+  <div class="kpi-card clickable" onclick="openModal('kpiNewJoinsModal')">
+    <div class="kpi-card-top">
+      <span class="kpi-label">New Joins (7 Days)</span>
+      <span class="kpi-hint">View List &rarr;</span>
+    </div>
+    <span class="kpi-value mono">{{ new_joins|length }}</span>
+    <span class="kpi-meta">Recent cycle registrations</span>
+  </div>
+  <div class="kpi-card alert-accent clickable" onclick="openModal('kpiAbsenteesModal')">
+    <div class="kpi-card-top">
+      <span class="kpi-label">5&ndash;7+ Days Absentees</span>
+      <span class="kpi-hint">View List &rarr;</span>
+    </div>
+    <span class="kpi-value mono" style="color: var(--accent-red);">{{ absentees|length }}</span>
+    <span class="kpi-meta">Inactive members needing follow-up</span>
+  </div>
+</section>
+
+<!-- Charts Row -->
+<section class="grid-2">
+  <div class="card">
+    <div class="card-header">
+      <h2 class="card-title">Daily Attendance Trend (7 Days)</h2>
+      <span class="badge badge-red-soft">Live</span>
+    </div>
+    <div class="card-body">
+      <div class="chart-box">
+        <canvas id="attendanceChart"></canvas>
+      </div>
+    </div>
+  </div>
+  <div class="card">
+    <div class="card-header">
+      <h2 class="card-title">Revenue Breakdown by Plan</h2>
+      <span class="mono" style="font-size: 0.85rem; color: #fff; font-weight: 700;">&#8377;{{ "{:,.0f}".format(total_revenue) }}</span>
+    </div>
+    <div class="card-body">
+      <div class="chart-box">
+        <canvas id="revenueChart"></canvas>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Defaulters & 5+ Days Absentees + 2-Day WA Queue -->
+<section class="grid-2" style="align-items: start;">
+  <div class="card">
+    <div class="card-header">
+      <h2 class="card-title">Defaulters &amp; Renewal Due</h2>
+      <a href="{{ url_for('payments.index') }}" class="btn btn-outline btn-sm">View All</a>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Member</th>
+            <th>Expiry</th>
+            <th>Action</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for m in defaulters[:6] %}
+          <tr>
+            <td>
+              <div style="font-weight: 600;">{{ m.name }}</div>
+              <div class="mono" style="font-size: 0.75rem; color: var(--text-secondary);">{{ m.phone }}</div>
+            </td>
+            <td>
+              {% if m.latest_payment and m.latest_payment.status == 'Partial' %}
+                <span class="badge badge-red">Rest Due: &#8377;{{ "{:,.0f}".format(m.latest_payment.balance_due) }}</span>
+              {% elif m.days_until_expiry < 0 %}
+                <span class="badge badge-red">Expired {{ -m.days_until_expiry }}d ago</span>
+              {% elif m.days_until_expiry == 2 %}
+                <span class="badge badge-amber">In 2 Days (Auto WA)</span>
+              {% else %}
+                <span class="badge badge-red-soft">{{ m.expiry_date.strftime('%d %b') }}</span>
+              {% endif %}
+            </td>
+            <td>
+              <div style="display: flex; gap: 0.4rem; flex-wrap: wrap;">
+                <button
+                  type="button"
+                  class="btn btn-primary btn-sm"
+                  onclick="openMarkPaidModal({{ m.id }}, '{{ m.name|e }}', {{ m.plan_duration }}, {{ plan_prices.get(m.plan_duration, 1500) }})"
+                >Mark as Paid</button>
+                {% set wa_msg = 'Hi ' ~ m.name ~ ', your gym membership at ' ~ gym_name ~ ' is due for renewal. Please renew via Cash or Counter UPI!' %}
+                {% set wa_url = 'https://wa.me/' ~ m.wa_phone ~ '?text=' ~ (wa_msg|urlencode) %}
+                {% set wa_days = m.days_since_last_wa %}
+                <a
+                  href="{{ wa_url }}"
+                  target="_blank"
+                  data-wa-id="{{ m.id }}"
+                  data-wa-url="{{ wa_url }}"
+                  data-wa-msg="{{ wa_msg }}"
+                  onclick="return handleWaPingClick(this)"
+                  class="btn btn-sm {% if wa_days == 0 %}btn-success{% elif wa_days is not none and wa_days >= 1 %}btn-outline{% else %}btn-whatsapp{% endif %}"
+                  title="Direct WhatsApp Ping"
+                >
+                  {% if wa_days == 0 %}&#10003; Sent Today (Resend){% elif wa_days is not none %}Sent {{ wa_days }}d ago &bull; Resend{% else %}WA Ping{% endif %}
+                </a>
+              </div>
+            </td>
+          </tr>
+          {% else %}
+          <tr><td colspan="3" style="color: var(--text-secondary); text-align: center;">No defaulters or pending renewals.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div style="display: flex; flex-direction: column; gap: 1.25rem;">
+    <div class="card">
+      <div class="card-header">
+        <h2 class="card-title">5&ndash;7+ Days Absentee Alert</h2>
+        <span class="badge badge-red">{{ absentees|length }} Alert</span>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Member</th>
+              <th>Absence</th>
+              <th>Follow-Up</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for m in absentees[:6] %}
+            <tr>
+              <td>
+                <div style="font-weight: 600;">{{ m.name }}</div>
+                <div style="font-size: 0.75rem; color: var(--text-secondary);">
+                  Last seen: {{ m.last_attendance_date.strftime('%d %b') if m.last_attendance_date else 'Never' }}
+                </div>
+              </td>
+              <td>
+                <span class="badge badge-red">{{ m.days_absent }} Days Absent</span>
+              </td>
+              <td>
+                {% set abs_msg = 'Hi ' ~ m.name ~ ', we missed you at ' ~ gym_name ~ ' over the last ' ~ m.days_absent ~ ' days! Everything good? Hope to see you today.' %}
+                {% set abs_url = 'https://wa.me/' ~ m.wa_phone ~ '?text=' ~ (abs_msg|urlencode) %}
+                {% set wa_days = m.days_since_last_wa %}
+                <a
+                  href="{{ abs_url }}"
+                  target="_blank"
+                  data-wa-id="{{ m.id }}"
+                  data-wa-url="{{ abs_url }}"
+                  data-wa-msg="{{ abs_msg }}"
+                  onclick="return handleWaPingClick(this)"
+                  class="btn btn-sm {% if wa_days == 0 %}btn-success{% elif wa_days is not none and wa_days >= 1 %}btn-outline{% else %}btn-whatsapp{% endif %}"
+                >
+                  {% if wa_days == 0 %}&#10003; Sent Today (Resend){% elif wa_days is not none %}Sent {{ wa_days }}d ago &bull; Resend{% else %}WhatsApp Ping{% endif %}
+                </a>
+              </td>
+            </tr>
+            {% else %}
+            <tr><td colspan="3" style="color: var(--text-secondary); text-align: center;">All active members attended recently!</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- 2-Day Prior WhatsApp Automation Queue -->
+    <div class="card">
+      <div class="card-header">
+        <h2 class="card-title">2-Day WhatsApp Renewal Queue</h2>
+        <a href="{{ url_for('whatsapp.index') }}" class="btn btn-outline btn-sm">Automation</a>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Member</th>
+              <th>Expiry</th>
+              <th>Auto Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for m in expiring_2_days[:4] %}
+            <tr>
+              <td>
+                <div style="font-weight: 600;">{{ m.name }}</div>
+                <div class="mono" style="font-size: 0.75rem; color: var(--text-secondary);">{{ m.phone }}</div>
+              </td>
+              <td class="mono" style="font-size: 0.8rem;">{{ m.expiry_date.strftime('%d %b') }}</td>
+              <td><span class="badge badge-amber">Scheduled 8 AM</span></td>
+            </tr>
+            {% else %}
+            <tr><td colspan="3" style="color: var(--text-secondary); text-align: center;">No memberships expiring in exactly 2 days.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Quick 1-Click Manual Attendance & New Joins -->
+<section class="grid-2">
+  <div class="card">
+    <div class="card-header">
+      <h2 class="card-title">Quick 1-Click Attendance</h2>
+      <a href="{{ url_for('attendance.index') }}" class="btn btn-outline btn-sm">Open QR Scanner</a>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Member</th>
+            <th>Plan</th>
+            <th>Today</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for m in active_members[:7] %}
+          <tr>
+            <td style="font-weight: 600;">{{ m.name }}</td>
+            <td><span class="badge badge-gray">{{ m.plan_duration }}M</span></td>
+            <td>
+              <form method="POST" action="{{ url_for('attendance.toggle_present', member_id=m.id) }}">
+                {% if m.id in checked_in_ids %}
+                  <button type="submit" class="btn btn-success btn-sm">&#10003; Present</button>
+                {% else %}
+                  <button type="submit" class="btn btn-outline btn-sm">Mark Present</button>
+                {% endif %}
+              </form>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <h2 class="card-title">New Joins (Last 7 Days)</h2>
+      <a href="{{ url_for('members.list_members') }}" class="btn btn-outline btn-sm">All Members</a>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Member</th>
+            <th>Joined</th>
+            <th>Plan</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for m in new_joins[:7] %}
+          <tr>
+            <td>
+              <div style="font-weight: 600;">{{ m.name }}</div>
+              <div class="mono" style="font-size: 0.75rem; color: var(--text-secondary);">{{ m.phone }}</div>
+            </td>
+            <td class="mono" style="font-size: 0.8rem;">{{ m.joining_date.strftime('%d %b %Y') }}</td>
+            <td><span class="badge badge-green">{{ m.plan_duration }} Month{{ 's' if m.plan_duration > 1 else '' }}</span></td>
+          </tr>
+          {% else %}
+          <tr><td colspan="3" style="color: var(--text-secondary); text-align: center;">No new joins in the last 7 days.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<!-- KPI Detail Modals -->
+<div id="kpiAttendanceModal" class="modal-backdrop">
+  <div class="modal-box" style="max-width: 620px;">
+    <div class="modal-header">
+      <h3 style="font-size: 1rem; font-weight: 700;">Today's Attendance Breakdown ({{ present_today|length }} Present / {{ absent_today|length }} Absent)</h3>
+      <button class="modal-close" onclick="closeModal('kpiAttendanceModal')">&times;</button>
+    </div>
+    <div class="modal-body" style="max-height: 70vh; overflow-y: auto; display: flex; flex-direction: column; gap: 1rem;">
+      <div>
+        <div style="font-size: 0.78rem; font-weight: 700; color: #4ade80; margin-bottom: 0.45rem; text-transform: uppercase;">Present Today ({{ present_today|length }})</div>
+        {% for m in present_today %}
+          <div style="display: flex; justify-content: space-between; padding: 0.45rem 0; border-bottom: 1px solid var(--border-subtle); font-size: 0.85rem;">
+            <span>{{ m.name }} <span class="mono" style="color: var(--text-secondary); font-size: 0.76rem;">({{ m.phone }})</span></span>
+            <span class="badge badge-green">Present</span>
+          </div>
+        {% else %}
+          <div style="color: var(--text-secondary); font-size: 0.84rem;">No check-ins yet today.</div>
+        {% endfor %}
+      </div>
+      <div>
+        <div style="font-size: 0.78rem; font-weight: 700; color: #ff6b6b; margin-bottom: 0.45rem; text-transform: uppercase;">Not Checked In Yet ({{ absent_today|length }})</div>
+        {% for m in absent_today %}
+          <div style="display: flex; justify-content: space-between; align-items: center; padding: 0.45rem 0; border-bottom: 1px solid var(--border-subtle); font-size: 0.85rem;">
+            <span>{{ m.name }} <span class="mono" style="color: var(--text-secondary); font-size: 0.76rem;">({{ m.phone }})</span></span>
+            <form method="POST" action="{{ url_for('attendance.toggle_present', member_id=m.id) }}">
+              <button type="submit" class="btn btn-primary btn-sm">Mark Present</button>
+            </form>
+          </div>
+        {% else %}
+          <div style="color: var(--text-secondary); font-size: 0.84rem;">All active members checked in!</div>
+        {% endfor %}
+      </div>
+      <a href="{{ url_for('attendance.index') }}" class="btn btn-outline" style="width: 100%;">Open Full Attendance &amp; QR Page &rarr;</a>
+    </div>
+  </div>
+</div>
+
+<div id="kpiDefaultersModal" class="modal-backdrop">
+  <div class="modal-box" style="max-width: 640px;">
+    <div class="modal-header">
+      <h3 style="font-size: 1rem; font-weight: 700;">Defaulters &amp; Upcoming Renewals ({{ defaulters|length }})</h3>
+      <button class="modal-close" onclick="closeModal('kpiDefaultersModal')">&times;</button>
+    </div>
+    <div class="modal-body" style="max-height: 70vh; overflow-y: auto;">
+      {% for m in defaulters %}
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; padding: 0.6rem 0; border-bottom: 1px solid var(--border-subtle);">
+          <div>
+            <div style="font-weight: 600; font-size: 0.88rem;">{{ m.name }}</div>
+            <div class="mono" style="font-size: 0.75rem; color: var(--text-secondary);">{{ m.phone }} &bull; Exp: {{ m.expiry_date.strftime('%d %b %Y') }}</div>
+          </div>
+          <div style="display: flex; gap: 0.4rem;">
+            <button type="button" class="btn btn-primary btn-sm" onclick="closeModal('kpiDefaultersModal'); openMarkPaidModal({{ m.id }}, '{{ m.name|e }}', {{ m.plan_duration }}, {{ plan_prices.get(m.plan_duration, 1500) }})">Mark as Paid</button>
+            {% set wa_msg = 'Hi ' ~ m.name ~ ', your gym membership at ' ~ gym_name ~ ' is due for renewal.' %}
+            {% set wa_url = 'https://wa.me/' ~ m.wa_phone ~ '?text=' ~ (wa_msg|urlencode) %}
+            {% set wa_days = m.days_since_last_wa %}
+            <a href="{{ wa_url }}" target="_blank" data-wa-id="{{ m.id }}" data-wa-url="{{ wa_url }}" data-wa-msg="{{ wa_msg }}" onclick="return handleWaPingClick(this)" class="btn btn-sm {% if wa_days == 0 %}btn-success{% elif wa_days is not none and wa_days >= 1 %}btn-outline{% else %}btn-whatsapp{% endif %}">
+              {% if wa_days == 0 %}&#10003; Sent Today{% elif wa_days is not none %}Sent {{ wa_days }}d ago{% else %}WA Ping{% endif %}
+            </a>
+          </div>
+        </div>
+      {% else %}
+        <p style="color: var(--text-secondary); font-size: 0.85rem;">No defaulters right now.</p>
+      {% endfor %}
+      <a href="{{ url_for('payments.index') }}" class="btn btn-outline" style="width: 100%; margin-top: 1rem;">Open Full Payments Ledger &rarr;</a>
+    </div>
+  </div>
+</div>
+
+<div id="kpiNewJoinsModal" class="modal-backdrop">
+  <div class="modal-box" style="max-width: 560px;">
+    <div class="modal-header">
+      <h3 style="font-size: 1rem; font-weight: 700;">New Joins &mdash; Last 7 Days ({{ new_joins|length }})</h3>
+      <button class="modal-close" onclick="closeModal('kpiNewJoinsModal')">&times;</button>
+    </div>
+    <div class="modal-body" style="max-height: 70vh; overflow-y: auto;">
+      {% for m in new_joins %}
+        <div style="display: flex; justify-content: space-between; align-items: center; padding: 0.55rem 0; border-bottom: 1px solid var(--border-subtle);">
+          <div>
+            <div style="font-weight: 600; font-size: 0.88rem;">{{ m.name }}</div>
+            <div class="mono" style="font-size: 0.75rem; color: var(--text-secondary);">{{ m.phone }} &bull; Joined {{ m.joining_date.strftime('%d %b %Y') }}</div>
+          </div>
+          <span class="badge badge-green">{{ m.plan_duration }}M Plan</span>
+        </div>
+      {% else %}
+        <p style="color: var(--text-secondary); font-size: 0.85rem;">No new joins in the last 7 days.</p>
+      {% endfor %}
+      <a href="{{ url_for('members.list_members') }}" class="btn btn-outline" style="width: 100%; margin-top: 1rem;">Open Full Members Directory &rarr;</a>
+    </div>
+  </div>
+</div>
+
+<div id="kpiAbsenteesModal" class="modal-backdrop">
+  <div class="modal-box" style="max-width: 600px;">
+    <div class="modal-header">
+      <h3 style="font-size: 1rem; font-weight: 700;">5&ndash;7+ Days Absentees ({{ absentees|length }})</h3>
+      <button class="modal-close" onclick="closeModal('kpiAbsenteesModal')">&times;</button>
+    </div>
+    <div class="modal-body" style="max-height: 70vh; overflow-y: auto;">
+      {% for m in absentees %}
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; padding: 0.6rem 0; border-bottom: 1px solid var(--border-subtle);">
+          <div>
+            <div style="font-weight: 600; font-size: 0.88rem;">{{ m.name }}</div>
+            <div style="font-size: 0.76rem; color: var(--text-secondary);">Last seen: {{ m.last_attendance_date.strftime('%d %b %Y') if m.last_attendance_date else 'Never' }}</div>
+          </div>
+          <div style="display: flex; align-items: center; gap: 0.5rem;">
+            <span class="badge badge-red">{{ m.days_absent }}d Absent</span>
+            {% set abs_msg = 'Hi ' ~ m.name ~ ', we missed you at ' ~ gym_name ~ ' over the last ' ~ m.days_absent ~ ' days! Hope to see you today.' %}
+            {% set abs_url = 'https://wa.me/' ~ m.wa_phone ~ '?text=' ~ (abs_msg|urlencode) %}
+            {% set wa_days = m.days_since_last_wa %}
+            <a href="{{ abs_url }}" target="_blank" data-wa-id="{{ m.id }}" data-wa-url="{{ abs_url }}" data-wa-msg="{{ abs_msg }}" onclick="return handleWaPingClick(this)" class="btn btn-sm {% if wa_days == 0 %}btn-success{% elif wa_days is not none and wa_days >= 1 %}btn-outline{% else %}btn-whatsapp{% endif %}">
+              {% if wa_days == 0 %}&#10003; Sent Today{% elif wa_days is not none %}Sent {{ wa_days }}d ago{% else %}WA Ping{% endif %}
+            </a>
+          </div>
+        </div>
+      {% else %}
+        <p style="color: var(--text-secondary); font-size: 0.85rem;">All active members attended recently!</p>
+      {% endfor %}
+      <a href="{{ url_for('attendance.index') }}" class="btn btn-outline" style="width: 100%; margin-top: 1rem;">Open Attendance &amp; Follow-Up &rarr;</a>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  Chart.defaults.color = '#a1a1aa';
+  Chart.defaults.borderColor = '#2b2b2b';
+
+  const attChart = new Chart(document.getElementById('attendanceChart'), {
+    type: 'bar',
+    data: {
+      labels: {{ att_labels|tojson }},
+      datasets: [{
+        label: 'Check-ins',
+        data: {{ att_counts|tojson }},
+        backgroundColor: '#FF3434',
+        borderRadius: 6,
+        maxBarThickness: 32
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: {
+        y: { beginAtZero: true, ticks: { stepSize: 1, color: '#ffffff' } },
+        x: { grid: { display: false }, ticks: { color: '#ffffff' } }
+      }
+    }
+  });
+
+  const revChart = new Chart(document.getElementById('revenueChart'), {
+    type: 'bar',
+    data: {
+      labels: {{ plan_labels|tojson }},
+      datasets: [{
+        label: 'Revenue (INR)',
+        data: {{ plan_values|tojson }},
+        backgroundColor: ['#FFFFFF', '#FF3434', '#D4D4D8', '#B91C1C'],
+        borderRadius: 6,
+        maxBarThickness: 36
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: {
+        y: { beginAtZero: true, ticks: { color: '#ffffff' } },
+        x: { grid: { display: false }, ticks: { color: '#ffffff' } }
+      }
+    }
+  });
+
+  function resizeCharts() {
+    attChart.resize();
+    revChart.resize();
+  }
+  window.addEventListener('resize', resizeCharts);
+  if (typeof ResizeObserver !== 'undefined') {
+    const ro = new ResizeObserver(resizeCharts);
+    document.querySelectorAll('.chart-box').forEach((el) => ro.observe(el));
+  }
+</script>
+{% endblock %}
