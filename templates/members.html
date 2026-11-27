@@ -7,7 +7,16 @@
 <div class="card">
   <div class="card-header" style="flex-wrap: wrap;">
     <form method="GET" action="{{ url_for('members.list_members') }}" style="display: flex; gap: 0.6rem; flex-wrap: wrap; align-items: center;">
-      <input type="text" name="q" value="{{ query }}" class="form-control" style="width: 240px;" placeholder="Search name or phone..." />
+      <input
+        type="text"
+        id="memberSearchInput"
+        name="q"
+        value="{{ query }}"
+        class="form-control"
+        style="width: 240px;"
+        placeholder="Search name or phone..."
+        oninput="filterMembersLive(this.value)"
+      />
       <select name="status" class="form-control" style="width: 150px;" onchange="this.form.submit()">
         <option value="All" {% if status_filter == 'All' %}selected{% endif %}>All Statuses</option>
         <option value="Active" {% if status_filter == 'Active' %}selected{% endif %}>Active</option>
@@ -15,12 +24,15 @@
         <option value="Inactive" {% if status_filter == 'Inactive' %}selected{% endif %}>Inactive</option>
       </select>
       <button type="submit" class="btn btn-outline btn-sm">Filter</button>
+      {% if query or status_filter != 'All' %}
+        <a href="{{ url_for('members.list_members') }}" class="btn btn-outline btn-sm">Clear</a>
+      {% endif %}
     </form>
     <button type="button" class="btn btn-primary btn-sm" onclick="openModal('addMemberModal')">+ Add Member</button>
   </div>
 
   <div class="table-wrap">
-    <table>
+    <table id="membersTable">
       <thead>
         <tr>
           <th>Member</th>
@@ -91,8 +103,33 @@
         {% else %}
         <tr><td colspan="7" style="text-align: center; color: var(--text-secondary);">No members found.</td></tr>
         {% endfor %}
+        <tr id="noLiveMatchRow" style="display: none;">
+          <td colspan="8" style="text-align: center; color: var(--text-secondary);">No matching members found.</td>
+        </tr>
       </tbody>
     </table>
   </div>
 </div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  function filterMembersLive(query) {
+    const q = (query || "").trim().toLowerCase();
+    const rows = document.querySelectorAll("#membersTable tbody tr:not(#noLiveMatchRow)");
+    let visibleCount = 0;
+    rows.forEach((tr) => {
+      const firstCell = tr.querySelector("td");
+      if (!firstCell || firstCell.hasAttribute("colspan")) return;
+      const text = firstCell.textContent.toLowerCase();
+      const match = !q || text.includes(q);
+      tr.style.display = match ? "" : "none";
+      if (match) visibleCount++;
+    });
+    const noMatchRow = document.getElementById("noLiveMatchRow");
+    if (noMatchRow) {
+      noMatchRow.style.display = visibleCount === 0 && rows.length > 0 ? "" : "none";
+    }
+  }
+</script>
 {% endblock %}

@@ -69,10 +69,8 @@
                 data-wa-url="{{ abs_url }}"
                 data-wa-msg="{{ abs_msg }}"
                 onclick="return handleWaPingClick(this)"
-                class="btn btn-sm {% if wa_days == 0 %}btn-success{% elif wa_days is not none and wa_days >= 1 %}btn-outline{% else %}btn-whatsapp{% endif %}"
-              >
-                {% if wa_days == 0 %}&#10003; Sent Today{% elif wa_days is not none %}Sent {{ wa_days }}d ago{% else %}WhatsApp{% endif %}
-              </a>
+                class="btn btn-sm btn-whatsapp"
+              >WA Ping</a>
             </td>
           </tr>
           {% else %}
@@ -86,15 +84,22 @@
 
 <!-- 1-Click Manual Present Toggle List -->
 <div class="card">
-  <div class="card-header">
+  <div class="card-header" style="flex-wrap: wrap;">
     <h2 class="card-title">Active Members &mdash; Today's Attendance ({{ active_members|length }} Active)</h2>
-    <div style="display: flex; gap: 0.5rem;">
+    <div style="display: flex; gap: 0.6rem; align-items: center; flex-wrap: wrap;">
+      <input
+        type="text"
+        class="form-control"
+        style="width: 220px;"
+        placeholder="Search name, phone, QR..."
+        oninput="filterTableLive(this.value, 'attendanceTable')"
+      />
       <span id="presentCountBadge" class="badge badge-green">{{ today_records|length }} Present</span>
       <span id="absentCountBadge" class="badge badge-red-soft">{{ active_members|length - today_records|length }} Absent</span>
     </div>
   </div>
   <div class="table-wrap">
-    <table>
+    <table id="attendanceTable">
       <thead>
         <tr>
           <th>Member</th>
@@ -131,6 +136,9 @@
           </td>
         </tr>
         {% endfor %}
+        <tr class="no-match-row" style="display: none;">
+          <td colspan="6" style="text-align: center; color: var(--text-secondary);">No matching active members found.</td>
+        </tr>
       </tbody>
     </table>
   </div>

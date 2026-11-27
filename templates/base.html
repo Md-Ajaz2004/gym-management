@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=15" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=21" />
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 </head>
@@ -43,9 +43,6 @@
       </nav>
 
       <div class="sidebar-footer">
-        <div style="font-size: 0.74rem; color: var(--text-muted); padding: 0 0.4rem;">
-          Gateway: <strong style="color: var(--text-primary); text-transform: uppercase;">{{ wa_provider }}</strong>
-        </div>
         <a href="{{ url_for('auth.update_account') }}" class="btn btn-outline btn-sm {% if request.endpoint == 'auth.update_account' %}active{% endif %}" style="width: 100%;">Account Settings</a>
         <a href="{{ url_for('auth.logout') }}" class="btn btn-outline btn-sm" style="width: 100%;">Sign Out</a>
       </div>
@@ -253,7 +250,7 @@
     <span class="scroll-top-arrow">&#8593;</span>
   </button>
 
-  <script src="{{ url_for('static', filename='js/app.js') }}?v=11"></script>
+  <script src="{{ url_for('static', filename='js/app.js') }}?v=20"></script>
   {% block scripts %}{% endblock %}
 </body>
 </html>

@@ -21,7 +21,11 @@ class Config:
     RECOVERY_PIN = os.environ.get("RECOVERY_PIN", "202699")
     GYM_NAME = os.environ.get("GYM_NAME", "IRONFORGE FITNESS")
 
-    # Free SMTP Email Configuration (e.g., Gmail App Password) for Password Reset OTP
+    # Free Email OTP Configuration:
+    # 1. Brevo HTTPS API (Recommended for PythonAnywhere Free Tier - 300 emails/day free)
+    # 2. Gmail SMTP App Password (For local PC or VPS)
+    BREVO_API_KEY = os.environ.get("BREVO_API_KEY", "").strip()
+    BREVO_SENDER_EMAIL = os.environ.get("BREVO_SENDER_EMAIL", "").strip()
     MAIL_SERVER = os.environ.get("MAIL_SERVER", "smtp.gmail.com")
     MAIL_PORT = int(os.environ.get("MAIL_PORT", 587))
     MAIL_USERNAME = os.environ.get("MAIL_USERNAME", "")

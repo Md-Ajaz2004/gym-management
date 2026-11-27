@@ -1,3 +1,26 @@
+function filterTableLive(query, tableId) {
+  const q = (query || "").trim().toLowerCase();
+  const table = document.getElementById(tableId);
+  if (!table) return;
+
+  const rows = table.querySelectorAll("tbody tr:not(.no-match-row)");
+  let visibleCount = 0;
+  rows.forEach((tr) => {
+    const cells = tr.querySelectorAll("td");
+    if (cells.length === 1 && cells[0].hasAttribute("colspan")) return;
+    // Search across first two cells (name/phone) or entire row text
+    const text = tr.textContent.toLowerCase();
+    const match = !q || text.includes(q);
+    tr.style.display = match ? "" : "none";
+    if (match) visibleCount++;
+  });
+
+  const noMatch = table.querySelector("tbody tr.no-match-row");
+  if (noMatch) {
+    noMatch.style.display = visibleCount === 0 && rows.length > 0 ? "" : "none";
+  }
+}
+
 function toggleMobileNav() {
   const sidebar = document.getElementById("appSidebar");
   const backdrop = document.getElementById("mobileNavBackdrop");
@@ -191,9 +214,9 @@ function sendWaPing(memberId, waUrl, btnEl, msgText) {
   }).catch(() => {});
 
   if (btnEl) {
-    btnEl.classList.remove("btn-whatsapp", "btn-outline");
-    btnEl.classList.add("btn-success");
-    btnEl.textContent = "✓ Sent Today (Resend)";
+    btnEl.classList.remove("btn-outline");
+    btnEl.classList.add("btn-whatsapp");
+    btnEl.textContent = "WA Ping";
   }
   window.open(waUrl, "_blank", "noopener");
   return false;
@@ -228,6 +251,36 @@ function scrollToTopSmooth() {
 
   window.addEventListener("scroll", updateScrollRing, { passive: true });
   updateScrollRing();
+})();
+
+// Smooth Scroll-Reveal Animation using IntersectionObserver
+(function initScrollReveal() {
+  if (typeof IntersectionObserver === "undefined") return;
+  const targets = Array.from(
+    document.querySelectorAll(".kpi-card, .card")
+  );
+  if (window.innerWidth <= 640) {
+    document.querySelectorAll("tbody tr:not(.no-match-row)").forEach((tr) => {
+      targets.push(tr);
+    });
+  }
+  if (!targets.length) return;
+
+  targets.forEach((el) => el.classList.add("reveal-on-scroll"));
+
+  const observer = new IntersectionObserver(
+    (entries) => {
+      entries.forEach((entry) => {
+        if (entry.isIntersecting) {
+          entry.target.classList.add("revealed");
+          observer.unobserve(entry.target);
+        }
+      });
+    },
+    { threshold: 0.05, rootMargin: "0px 0px -18px 0px" }
+  );
+
+  targets.forEach((el) => observer.observe(el));
 })();
 
 // Auto-tag table cells with data-label for clean mobile card layout

@@ -47,7 +47,14 @@
         <a href="{{ url_for('payments.index') }}" class="btn btn-outline btn-sm">Clear Filter</a>
       {% endif %}
     </div>
-    <form method="GET" action="{{ url_for('payments.index') }}" style="display: flex; gap: 0.6rem; flex-wrap: wrap;">
+    <form method="GET" action="{{ url_for('payments.index') }}" style="display: flex; gap: 0.6rem; flex-wrap: wrap; align-items: center;">
+      <input
+        type="text"
+        class="form-control"
+        style="width: 210px;"
+        placeholder="Search member or phone..."
+        oninput="filterTableLive(this.value, 'paymentsTable')"
+      />
       <select name="status" class="form-control" style="width: 170px;" onchange="this.form.submit()">
         <option value="All" {% if status_filter == 'All' %}selected{% endif %}>All Status</option>
         <option value="Due" {% if status_filter == 'Due' %}selected{% endif %}>All Dues (Pending + Partial)</option>
@@ -66,7 +73,7 @@
   </div>
 
   <div class="table-wrap">
-    <table>
+    <table id="paymentsTable">
       <thead>
         <tr>
           <th>Member</th>
@@ -159,6 +166,9 @@
         {% else %}
         <tr><td colspan="7" style="text-align: center; color: var(--text-secondary);">No payment records match the filter.</td></tr>
         {% endfor %}
+        <tr class="no-match-row" style="display: none;">
+          <td colspan="7" style="text-align: center; color: var(--text-secondary);">No matching transactions found.</td>
+        </tr>
       </tbody>
     </table>
   </div>

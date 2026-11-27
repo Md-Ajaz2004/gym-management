@@ -32,12 +32,12 @@
     <form method="POST" action="{{ url_for('auth.login') }}" autocomplete="off">
       <div class="form-group">
         <label class="form-label">Owner Email</label>
-        <input type="text" name="username" class="form-control" placeholder="name@example.com" autocomplete="off" readonly onfocus="this.removeAttribute('readonly');" required autofocus />
+        <input type="text" name="username" class="form-control" placeholder="name@example.com" autocomplete="email" required />
       </div>
       <div class="form-group">
         <label class="form-label">Password</label>
         <div class="pwd-wrap">
-          <input type="password" id="loginPassword" name="password" class="form-control" placeholder="Enter your password" autocomplete="new-password" readonly onfocus="this.removeAttribute('readonly');" required />
+          <input type="text" id="loginPassword" name="password" class="form-control" placeholder="Enter your password" autocomplete="off" data-masked="1" style="-webkit-text-security: disc;" required />
           <button type="button" class="pwd-toggle" onclick="togglePwd('loginPassword', this)">Show</button>
         </div>
         <div style="text-align: right; margin-top: 0.35rem;">
@@ -58,9 +58,10 @@
     function togglePwd(id, btn) {
       const el = document.getElementById(id);
       if (!el) return;
-      const isHidden = el.type === "password";
-      el.type = isHidden ? "text" : "password";
-      btn.textContent = isHidden ? "Hide" : "Show";
+      const isMasked = el.dataset.masked === "1";
+      el.style.webkitTextSecurity = isMasked ? "none" : "disc";
+      el.dataset.masked = isMasked ? "0" : "1";
+      btn.textContent = isMasked ? "Hide" : "Show";
     }
   </script>
 </body>

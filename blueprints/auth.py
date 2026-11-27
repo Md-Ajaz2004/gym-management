@@ -110,6 +110,7 @@ def forgot_password():
         if action == "verify_otp":
             otp_input = request.form.get("otp_code", "").strip()
             new_password = request.form.get("new_password", "").strip()
+            confirm_password = request.form.get("confirm_password", "").strip()
             email_prefill = request.form.get("email", owner.email)
 
             if (
@@ -128,6 +129,12 @@ def forgot_password():
 
             if not new_password or len(new_password) < 4:
                 flash("New password must be at least 4 characters.", "error")
+                return render_template(
+                    "forgot_password.html", step="verify", email_prefill=email_prefill
+                )
+
+            if confirm_password and new_password != confirm_password:
+                flash("New password and confirm password do not match.", "error")
                 return render_template(
                     "forgot_password.html", step="verify", email_prefill=email_prefill
                 )
@@ -182,17 +189,22 @@ def update_account():
         flash("Account & security settings saved successfully.", "success")
         return redirect(url_for("auth.update_account"))
 
-    smtp_configured = bool(
+    brevo_live = bool(
+        current_app.config.get("BREVO_API_KEY")
+        and current_app.config.get("BREVO_SENDER_EMAIL")
+    )
+    smtp_live = bool(
         current_app.config.get("MAIL_USERNAME")
         and current_app.config.get("MAIL_APP_PASSWORD")
     )
+    email_mode = "Brevo API Live" if brevo_live else ("Gmail SMTP Live" if smtp_live else "Simulation Mode")
     db_uri = current_app.config.get("SQLALCHEMY_DATABASE_URI", "")
     db_engine = "MySQL Server" if "mysql" in db_uri.lower() else "SQLite (Local)"
 
     return render_template(
         "account_settings.html",
         owner=owner,
-        smtp_configured=smtp_configured,
+        email_mode=email_mode,
         db_engine=db_engine,
     )
 

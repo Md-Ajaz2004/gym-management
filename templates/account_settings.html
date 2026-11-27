@@ -30,10 +30,10 @@
       <div class="card-body" style="display: flex; flex-direction: column; gap: 0.85rem; font-size: 0.85rem;">
         <div style="display: flex; justify-content: space-between; align-items: center; padding-bottom: 0.65rem; border-bottom: 1px solid var(--border-subtle);">
           <span style="color: var(--text-secondary);">Email OTP Gateway</span>
-          {% if smtp_configured %}
-            <span class="badge badge-green">Gmail SMTP Live</span>
+          {% if 'Live' in email_mode %}
+            <span class="badge badge-green">{{ email_mode }}</span>
           {% else %}
-            <span class="badge badge-amber">Simulation Mode</span>
+            <span class="badge badge-amber">{{ email_mode }}</span>
           {% endif %}
         </div>
         <div style="display: flex; justify-content: space-between; align-items: center; padding-bottom: 0.65rem; border-bottom: 1px solid var(--border-subtle);">
